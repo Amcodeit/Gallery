@@ -1,0 +1,258 @@
+:root {
+  --bg: #121212;
+  --text: #ffffff;
+  --accent: #bb86fc;
+  --card-bg: #1e1e1e;
+  --tray-bg: rgba(30, 30, 30, 0.95);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  background-color: var(--card-bg);
+  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+  z-index: 10;
+}
+
+header h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  background: linear-gradient(90deg, #bb86fc, #ff79c6);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.select-all-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+#gallery-container {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+  scroll-behavior: auto; /* auto is better than smooth for virtual scrolling to prevent weird jumps */
+  will-change: transform;
+}
+
+#gallery-scroller {
+  position: relative;
+  width: 100%;
+}
+
+.image-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: var(--card-bg);
+  box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* Fallback background while loading image */
+.image-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(-45deg, #2a2a2a, #1a1a1a, #2a2a2a);
+  background-size: 400% 400%;
+  animation: shimmer 1.5s ease infinite;
+  z-index: 0;
+}
+
+@keyframes shimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.image-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s;
+  z-index: 1;
+  position: relative;
+  opacity: 0; /* starts hidden until loaded */
+}
+
+.image-card img.loaded {
+  opacity: 1;
+}
+
+.image-card:hover img {
+  transform: scale(1.05);
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 50%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Fix: checkbox container should be always visible if checked, or on hover */
+.image-card.selected .overlay,
+.image-card:hover .overlay {
+  opacity: 1;
+}
+
+.image-card.selected {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.overlay-top {
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.overlay-bottom {
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.checkbox-wrap {
+  background: rgba(0,0,0,0.5);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Clicking this should not open the preview */
+.checkbox-wrap input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.download-btn {
+  background: var(--accent);
+  color: #000;
+  border: none;
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.download-btn:hover {
+  background: #a371df;
+}
+.download-btn:active {
+  transform: scale(0.95);
+}
+.download-btn:disabled {
+  background: #555;
+  color: #888;
+  cursor: not-allowed;
+}
+
+#selection-tray {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--tray-bg);
+  backdrop-filter: blur(10px);
+  padding: 1rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 -4px 10px rgba(0,0,0,0.3);
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 20;
+}
+
+#selection-tray:not(.hidden) {
+  transform: translateY(0);
+}
+
+#preview-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  opacity: 1;
+  transition: opacity 0.3s;
+}
+
+#preview-modal.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modal-content {
+  max-width: 90vw;
+  max-height: 90vh;
+}
+
+.modal-content img {
+  max-width: 100%;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(0,0,0,0.2);
+  border-top-color: #000;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

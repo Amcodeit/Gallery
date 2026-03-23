@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Image Gallery</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Image Gallery</h1>
+      <label class="select-all-label">
+        <input type="checkbox" id="select-all-checkbox" />
+        Select All
+      </label>
+    </header>
+
+    <main id="gallery-container">
+      <div id="gallery-scroller">
+        <!-- Absolute positioned virtual images will be rendered here -->
+      </div>
+    </main>
+
+    <div id="selection-tray" class="hidden">
+      <span id="selection-count">0 items selected</span>
+      <button id="download-selected-btn">Download Selected</button>
+    </div>
+
+    <!-- Fullscreen Preview Modal -->
+    <div id="preview-modal" class="hidden">
+      <div class="modal-content">
+        <img id="preview-image" src="" alt="Preview" />
+      </div>
+    </div>
+
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
