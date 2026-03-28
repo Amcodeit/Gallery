@@ -1,4 +1,7 @@
 import './style.css';
+import { openDB, storeImageMeta, getAllImageMeta, storeImageBlob, getImageBlob } from './imageIdIndexedDb.js';
+import { imageCache } from './imageCache.js';
+import { previewImageCache } from './previewImageCache.js';
 
 const state = {
   images: [],
@@ -10,6 +13,7 @@ const state = {
   cols: 1,
   rows: 0,
   buffer: 2, // render 2 rows above and below visible area
+  fromCache: false, // true when images were loaded from IndexedDB
 };
 
 const DOMElements = {
@@ -21,11 +25,15 @@ const DOMElements = {
   downloadBtn: document.getElementById('download-selected-btn'),
   modal: document.getElementById('preview-modal'),
   previewImage: document.getElementById('preview-image'),
+  cacheBadge: document.getElementById('cache-badge'),
 };
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 
 async function init() {
+  // Initialize IndexedDB early
+  await openDB();
+
   DOMElements.container.addEventListener('scroll', onScroll);
   window.addEventListener('resize', onResize);
   
@@ -41,14 +49,65 @@ async function init() {
   onResize(); 
 }
 
+/**
+ * Fetch images — tries IndexedDB first, then network.
+ * Implements a stale-while-revalidate pattern.
+ */
 async function fetchImages() {
   try {
-    // API provides ~100 images
+    // 1. Try loading from IndexedDB cache first
+    const cachedImages = await getAllImageMeta();
+
+    if (cachedImages && cachedImages.length > 0) {
+      // Use cached data immediately (strip thumbnailBlob from state data)
+      state.images = cachedImages.map(({ thumbnailBlob, cachedAt, ...meta }) => meta);
+      state.fromCache = true;
+      showCacheBadge(true);
+      console.log(`[Cache] Loaded ${cachedImages.length} images from IndexedDB`);
+
+      // Trigger initial render with cached data
+      onResize();
+    }
+
+    // 2. Always fetch from network in background to stay fresh
     const res = await fetch('https://picsum.photos/v2/list?page=1&limit=100');
     const data = await res.json();
+
+    // Update state with fresh data
     state.images = data;
+    onResize();
+
+    // 3. Store fresh metadata to IndexedDB (fire-and-forget)
+    for (const img of data) {
+      storeImageMeta(img.id, {
+        author: img.author,
+        width: img.width,
+        height: img.height,
+        url: img.url,
+        download_url: img.download_url,
+      }).catch(() => {}); // silent fail
+    }
+
+    // If this is a first visit (no cache), hide badge
+    if (!state.fromCache) {
+      showCacheBadge(false);
+    }
+
   } catch (error) {
     console.error('Error fetching images:', error);
+    // If network fails but we have cache, that's fine — we already rendered
+    if (state.images.length === 0) {
+      console.warn('[Cache] No cached data and network failed.');
+    }
+  }
+}
+
+/**
+ * Show or hide the cache badge in the header.
+ */
+function showCacheBadge(show) {
+  if (DOMElements.cacheBadge) {
+    DOMElements.cacheBadge.classList.toggle('hidden', !show);
   }
 }
 
@@ -126,8 +185,18 @@ function renderVirtual(force = false) {
 
     const thumbnailUrl = `https://picsum.photos/id/${item.id}/400/400`;
 
+    // Check in-memory cache first, then IndexedDB, then network
+    let imgSrc = thumbnailUrl;
+    let fromMemory = false;
+
+    if (imageCache.has(item.id)) {
+      imgSrc = imageCache.get(item.id);
+      fromMemory = true;
+    }
+
     card.innerHTML = `
-      <img src="${thumbnailUrl}" alt="by ${item.author}" class="loaded" />
+      <img src="${imgSrc}" alt="by ${item.author}" class="${fromMemory ? 'loaded' : ''}" />
+      ${fromMemory ? '<span class="from-cache-dot" title="From memory cache">⚡</span>' : ''}
       <div class="overlay">
         <div class="overlay-top">
           <label class="checkbox-wrap">
@@ -141,6 +210,46 @@ function renderVirtual(force = false) {
         </div>
       </div>
     `;
+
+    const img = card.querySelector('img');
+
+    if (!fromMemory) {
+      // Try loading from IndexedDB blob cache
+      getImageBlob(item.id).then(blob => {
+        if (blob) {
+          const blobUrl = URL.createObjectURL(blob);
+          img.src = blobUrl;
+          imageCache.set(item.id, blobUrl);
+          img.classList.add('loaded');
+        }
+      }).catch(() => {});
+
+      // When image loads from network, cache the blob
+      img.addEventListener('load', function onLoad() {
+        img.removeEventListener('load', onLoad);
+        img.classList.add('loaded');
+
+        // Only cache if loaded from network (not already a blob URL)
+        if (!imageCache.has(item.id) && img.src.startsWith('http')) {
+          fetch(img.src)
+            .then(r => r.blob())
+            .then(blob => {
+              const blobUrl = URL.createObjectURL(blob);
+              imageCache.set(item.id, blobUrl);
+              // Also persist to IndexedDB for next visit
+              storeImageBlob(item.id, blob).catch(() => {});
+            })
+            .catch(() => {});
+        }
+      });
+
+      img.addEventListener('error', () => {
+        // If IndexedDB blob failed, fall back to network URL
+        if (!img.src.startsWith('http')) {
+          img.src = thumbnailUrl;
+        }
+      });
+    }
 
     card.addEventListener('click', (e) => {
       if (e.target.closest('.overlay-top') || e.target.closest('.overlay-bottom')) return;
@@ -195,8 +304,24 @@ function updateTray() {
   }
 }
 
+/**
+ * Open a full-size preview — checks previewImageCache first.
+ */
 function openPreview(url) {
-  DOMElements.previewImage.src = url;
+  if (previewImageCache.has(url)) {
+    DOMElements.previewImage.src = previewImageCache.get(url);
+  } else {
+    DOMElements.previewImage.src = url;
+
+    // Cache the preview image blob for subsequent opens
+    fetch(url)
+      .then(r => r.blob())
+      .then(blob => {
+        const blobUrl = URL.createObjectURL(blob);
+        previewImageCache.set(url, blobUrl);
+      })
+      .catch(() => {});
+  }
   DOMElements.modal.classList.remove('hidden');
 }
 

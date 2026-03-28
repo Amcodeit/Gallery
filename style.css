@@ -256,3 +256,50 @@ header h1 {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* Header left group */
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Cache badge */
+.cache-badge {
+  background: linear-gradient(135deg, #00c853, #00e676);
+  color: #003d00;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 20px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  animation: badgePulse 2s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+.cache-badge.hidden {
+  display: none;
+}
+
+@keyframes badgePulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(0, 200, 83, 0.4); }
+  50% { box-shadow: 0 0 16px rgba(0, 200, 83, 0.7); }
+}
+
+/* Per-image cache indicator */
+.from-cache-dot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  pointer-events: none;
+}
